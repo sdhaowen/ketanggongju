@@ -10,7 +10,42 @@
   <body>
     <div class="container">
       <div class="card">
-        <h1>教师展示端</h1>
+        <h1>教师端：题目发布</h1>
+        <div class="row">
+          <div class="col">
+            <label for="questionTitle">题目标题</label>
+            <input id="questionTitle" type="text" maxlength="120" placeholder="例如：默写古诗《登鹳雀楼》" />
+          </div>
+        </div>
+        <label for="questionDescription">题目内容</label>
+        <textarea
+          id="questionDescription"
+          maxlength="2000"
+          placeholder="输入完整题目要求，学生端会自动显示。"
+        ></textarea>
+
+        <div class="row" style="margin-top: 8px">
+          <div class="col" style="max-width: 280px">
+            <label for="teacherKey">教师口令（可选）</label>
+            <input id="teacherKey" type="text" maxlength="120" placeholder="未设置可留空" />
+          </div>
+        </div>
+
+        <div class="toolbar" style="margin-top: 12px">
+          <button id="publishBtn" type="button">发布题目</button>
+          <button id="closeQuestionBtn" class="secondary" type="button">结束当前题目</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>当前进行中的题目</h2>
+        <div id="currentQuestionPanel" class="question-panel">
+          <p class="muted">正在加载...</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>提交管理</h2>
         <div class="toolbar">
           <button id="refreshBtn" type="button">立即刷新</button>
           <button id="exportBtn" class="secondary" type="button">导出 CSV</button>
@@ -32,6 +67,8 @@
             <thead>
               <tr>
                 <th class="nowrap" style="width: 74px">编号</th>
+                <th class="nowrap" style="width: 84px">题号</th>
+                <th class="nowrap" style="width: 160px">题目标题</th>
                 <th class="nowrap" style="width: 170px">时间</th>
                 <th class="nowrap" style="width: 120px">姓名</th>
                 <th class="nowrap" style="width: 120px">班级/小组</th>
@@ -47,6 +84,12 @@
 
     <script>
       (function () {
+        var publishBtn = document.getElementById("publishBtn");
+        var closeQuestionBtn = document.getElementById("closeQuestionBtn");
+        var questionTitleInput = document.getElementById("questionTitle");
+        var questionDescriptionInput = document.getElementById("questionDescription");
+        var teacherKeyInput = document.getElementById("teacherKey");
+        var currentQuestionPanel = document.getElementById("currentQuestionPanel");
         var refreshBtn = document.getElementById("refreshBtn");
         var exportBtn = document.getElementById("exportBtn");
         var clearBtn = document.getElementById("clearBtn");
@@ -57,6 +100,7 @@
         var tableBody = document.getElementById("tableBody");
 
         var allSubmissions = [];
+        var currentQuestion = null;
 
         function setStatus(message, isError) {
           statusText.style.color = isError ? "#a93226" : "#2046a1";
@@ -74,7 +118,7 @@
 
         function renderTable() {
           if (!allSubmissions.length) {
-            tableBody.innerHTML = '<tr><td colspan="6" class="muted">暂无提交</td></tr>';
+            tableBody.innerHTML = '<tr><td colspan="8" class="muted">暂无提交</td></tr>';
             return;
           }
 
@@ -85,6 +129,12 @@
               "<tr>" +
                 "<td class='nowrap'>" +
                 escapeHtml(item.id) +
+                "</td>" +
+                "<td class='nowrap'>" +
+                escapeHtml(item.questionId || "-") +
+                "</td>" +
+                "<td>" +
+                escapeHtml(item.questionTitle || "-") +
                 "</td>" +
                 "<td class='nowrap'>" +
                 escapeHtml(item.createdAt) +
@@ -108,6 +158,41 @@
           tableBody.innerHTML = rows.join("");
         }
 
+        function renderCurrentQuestion() {
+          if (!currentQuestion) {
+            currentQuestionPanel.innerHTML =
+              '<p class="muted">当前没有进行中的题目，学生端将无法提交。</p>';
+            return;
+          }
+
+          currentQuestionPanel.innerHTML =
+            "<p><strong>题目 " +
+            escapeHtml(currentQuestion.id) +
+            "：</strong>" +
+            escapeHtml(currentQuestion.title) +
+            "</p>" +
+            "<p>" +
+            escapeHtml(currentQuestion.description).replace(/\n/g, "<br />") +
+            "</p>" +
+            "<p class='muted'>发布时间：" +
+            escapeHtml(currentQuestion.publishedAt) +
+            "</p>";
+        }
+
+        function getTeacherKey() {
+          return (teacherKeyInput.value || "").replace(/\r/g, "").trim();
+        }
+
+        function encodeForm(dataObj) {
+          var pairs = [];
+          for (var key in dataObj) {
+            if (dataObj.hasOwnProperty(key)) {
+              pairs.push(encodeURIComponent(key) + "=" + encodeURIComponent(dataObj[key]));
+            }
+          }
+          return pairs.join("&");
+        }
+
         function refreshData() {
           var xhr = new XMLHttpRequest();
           xhr.open("GET", "/api/submissions", true);
@@ -126,9 +211,11 @@
               }
 
               allSubmissions = response.submissions || [];
+              currentQuestion = response.currentQuestion || null;
               totalCount.innerHTML = String(response.total || 0);
               latestId.innerHTML = String(response.latestId || 0);
               lastRefresh.innerHTML = new Date().toLocaleTimeString();
+              renderCurrentQuestion();
               renderTable();
               setStatus("刷新成功", false);
               return;
@@ -141,6 +228,98 @@
             setStatus("网络错误，无法连接服务端。", true);
           };
           xhr.send(null);
+        }
+
+        function publishQuestion() {
+          var title = (questionTitleInput.value || "").replace(/\r/g, "").trim();
+          var description = (questionDescriptionInput.value || "").replace(/\r/g, "").trim();
+          if (!title) {
+            setStatus("请填写题目标题。", true);
+            return;
+          }
+          if (!description) {
+            setStatus("请填写题目内容。", true);
+            return;
+          }
+
+          publishBtn.disabled = true;
+          var xhr = new XMLHttpRequest();
+          xhr.open("POST", "/api/question/publish", true);
+          xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
+          xhr.onreadystatechange = function () {
+            if (xhr.readyState !== 4) {
+              return;
+            }
+            publishBtn.disabled = false;
+
+            if (xhr.status >= 200 && xhr.status < 300) {
+              setStatus("题目发布成功。", false);
+              questionDescriptionInput.value = "";
+              refreshData();
+              return;
+            }
+
+            var message = "题目发布失败。";
+            try {
+              var errorObj = JSON.parse(xhr.responseText);
+              if (errorObj && errorObj.message) {
+                message = errorObj.message;
+              }
+            } catch (e) {}
+            setStatus(message, true);
+          };
+          xhr.onerror = function () {
+            publishBtn.disabled = false;
+            setStatus("网络错误，无法发布题目。", true);
+          };
+          xhr.send(
+            encodeForm({
+              title: title,
+              description: description,
+              teacherKey: getTeacherKey(),
+            })
+          );
+        }
+
+        function closeCurrentQuestion() {
+          if (!window.confirm("结束当前题目后，学生将不能继续提交，是否继续？")) {
+            return;
+          }
+
+          closeQuestionBtn.disabled = true;
+          var xhr = new XMLHttpRequest();
+          xhr.open("POST", "/api/question/close", true);
+          xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
+          xhr.onreadystatechange = function () {
+            if (xhr.readyState !== 4) {
+              return;
+            }
+            closeQuestionBtn.disabled = false;
+
+            if (xhr.status >= 200 && xhr.status < 300) {
+              setStatus("当前题目已结束。", false);
+              refreshData();
+              return;
+            }
+
+            var message = "结束题目失败。";
+            try {
+              var errorObj = JSON.parse(xhr.responseText);
+              if (errorObj && errorObj.message) {
+                message = errorObj.message;
+              }
+            } catch (e) {}
+            setStatus(message, true);
+          };
+          xhr.onerror = function () {
+            closeQuestionBtn.disabled = false;
+            setStatus("网络错误，无法结束题目。", true);
+          };
+          xhr.send(
+            encodeForm({
+              teacherKey: getTeacherKey(),
+            })
+          );
         }
 
         function toCsvLine(values) {
@@ -160,12 +339,14 @@
           }
 
           var lines = [];
-          lines.push(toCsvLine(["编号", "时间", "姓名", "班级/小组", "内容", "IP"]));
+          lines.push(toCsvLine(["编号", "题号", "题目标题", "时间", "姓名", "班级/小组", "内容", "IP"]));
           for (var i = 0; i < allSubmissions.length; i += 1) {
             var item = allSubmissions[i];
             lines.push(
               toCsvLine([
                 item.id,
+                item.questionId || "",
+                item.questionTitle || "",
                 item.createdAt,
                 item.studentName,
                 item.className || "",
@@ -197,8 +378,7 @@
             return;
           }
 
-          var teacherKey = window.prompt("如设置了教师口令，请输入；未设置可留空：", "") || "";
-          var body = "teacherKey=" + encodeURIComponent(teacherKey);
+          var body = "teacherKey=" + encodeURIComponent(getTeacherKey());
 
           var xhr = new XMLHttpRequest();
           xhr.open("POST", "/api/reset", true);
@@ -226,6 +406,8 @@
           xhr.send(body);
         }
 
+        publishBtn.onclick = publishQuestion;
+        closeQuestionBtn.onclick = closeCurrentQuestion;
         refreshBtn.onclick = refreshData;
         exportBtn.onclick = exportCsv;
         clearBtn.onclick = clearAll;

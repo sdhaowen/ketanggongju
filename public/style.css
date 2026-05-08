@@ -101,6 +101,14 @@ button:disabled {
   color: #2046a1;
 }
 
+.question-panel {
+  border: 1px solid #e2e8f7;
+  border-radius: 6px;
+  padding: 12px;
+  background: #f9fbff;
+  line-height: 1.6;
+}
+
 table {
   width: 100%;
   border-collapse: collapse;

@@ -2,16 +2,19 @@
 
 一个可在教室局域网内使用的网页工具：
 
-- 学生端打开网页提交内容
+- 教师端先发布当前题目
+- 学生端仅能提交当前题目
 - 教师端打开网页实时查看提交结果
 - 服务端仅依赖 **Node.js（无任何第三方 npm 包）**
 
 ## 1. 功能说明
 
 - 学生端页面：`/student`
+  - 自动显示当前进行中的题目
   - 填写姓名、班级/小组、提交内容
-  - 提交后立即返回成功状态和编号
+  - 仅允许提交当前题目
 - 教师端页面：`/teacher`
+  - 发布题目、结束当前题目
   - 每 2 秒自动刷新查看最新提交
   - 支持“立即刷新”“导出 CSV”“清空数据”
 - 数据持久化
@@ -52,10 +55,11 @@ PORT=9000 node server.js
 ## 4. 局域网内使用步骤
 
 1. 教师机启动服务（如 `node server.js`）
-2. 在教师机上打开：
+2. 在教师机上打开教师端并发布题目：
    - 教师端：`http://教师机IP:8080/teacher`
 3. 在学生机上打开：
    - 学生端：`http://教师机IP:8080/student`
+4. 学生提交后，教师端实时查看结果
 
 示例：教师机 IP 为 `192.168.1.10`，学生端访问地址为：
 
@@ -73,7 +77,10 @@ TEACHER_KEY=123456 node server.js
 
 ## 6. API 简要
 
-- `POST /api/submissions` 学生提交
+- `GET /api/question/current` 获取当前题目
+- `POST /api/question/publish` 教师发布题目
+- `POST /api/question/close` 教师结束当前题目
+- `POST /api/submissions` 学生提交（必须携带当前题号）
 - `GET /api/submissions` 教师查询
 - `POST /api/reset` 清空（可配合 `TEACHER_KEY`）
 - `GET /health` 健康检查
