@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>学生提交端</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div class="container">
+      <div class="card">
+        <h1>学生提交端</h1>
+        <p class="muted">请填写信息并提交，教师端会实时轮询展示。</p>
+      </div>
+
+      <div class="card">
+        <form id="submitForm">
+          <div class="row">
+            <div class="col">
+              <label for="studentName">姓名</label>
+              <input id="studentName" name="studentName" type="text" maxlength="40" required />
+            </div>
+            <div class="col">
+              <label for="className">班级/小组（可选）</label>
+              <input id="className" name="className" type="text" maxlength="40" />
+            </div>
+          </div>
+
+          <label for="content">提交内容</label>
+          <textarea id="content" name="content" maxlength="2000" required></textarea>
+
+          <div style="margin-top: 12px">
+            <button id="submitBtn" type="submit">提交</button>
+          </div>
+
+          <div id="statusText" class="status"></div>
+        </form>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        var form = document.getElementById("submitForm");
+        var submitBtn = document.getElementById("submitBtn");
+        var statusText = document.getElementById("statusText");
+        var studentNameInput = document.getElementById("studentName");
+        var classNameInput = document.getElementById("className");
+        var contentInput = document.getElementById("content");
+
+        var storageKey = "lan-classroom-student-profile";
+        try {
+          var saved = localStorage.getItem(storageKey);
+          if (saved) {
+            var savedObj = JSON.parse(saved);
+            if (savedObj.studentName) {
+              studentNameInput.value = savedObj.studentName;
+            }
+            if (savedObj.className) {
+              classNameInput.value = savedObj.className;
+            }
+          }
+        } catch (e) {}
+
+        function setStatus(message, isError) {
+          statusText.style.color = isError ? "#a93226" : "#2046a1";
+          statusText.innerHTML = message;
+        }
+
+        function encodeForm(dataObj) {
+          var pairs = [];
+          for (var key in dataObj) {
+            if (dataObj.hasOwnProperty(key)) {
+              pairs.push(encodeURIComponent(key) + "=" + encodeURIComponent(dataObj[key]));
+            }
+          }
+          return pairs.join("&");
+        }
+
+        form.onsubmit = function (event) {
+          if (event && event.preventDefault) {
+            event.preventDefault();
+          }
+
+          var payload = {
+            studentName: studentNameInput.value.replace(/\r/g, "").trim(),
+            className: classNameInput.value.replace(/\r/g, "").trim(),
+            content: contentInput.value.replace(/\r/g, "").trim(),
+          };
+
+          if (!payload.studentName) {
+            setStatus("请先填写姓名", true);
+            return false;
+          }
+
+          if (!payload.content) {
+            setStatus("请先填写提交内容", true);
+            return false;
+          }
+
+          submitBtn.disabled = true;
+          setStatus("提交中，请稍候...", false);
+
+          try {
+            localStorage.setItem(
+              storageKey,
+              JSON.stringify({
+                studentName: payload.studentName,
+                className: payload.className,
+              })
+            );
+          } catch (e2) {}
+
+          var xhr = new XMLHttpRequest();
+          xhr.open("POST", "/api/submissions", true);
+          xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
+
+          xhr.onreadystatechange = function () {
+            if (xhr.readyState !== 4) {
+              return;
+            }
+            submitBtn.disabled = false;
+
+            if (xhr.status >= 200 && xhr.status < 300) {
+              var response;
+              try {
+                response = JSON.parse(xhr.responseText);
+              } catch (parseError) {
+                setStatus("提交成功，但解析返回失败。", false);
+                contentInput.value = "";
+                return;
+              }
+
+              var submitId = response && response.submission ? response.submission.id : "-";
+              var submitTime = response && response.submission ? response.submission.createdAt : "";
+              setStatus("提交成功！编号：" + submitId + "，时间：" + submitTime, false);
+              contentInput.value = "";
+              return;
+            }
+
+            var errorText = "提交失败，请稍后重试。";
+            try {
+              var errObj = JSON.parse(xhr.responseText);
+              if (errObj && errObj.message) {
+                errorText = errObj.message;
+              }
+            } catch (e3) {}
+            setStatus(errorText, true);
+          };
+
+          xhr.onerror = function () {
+            submitBtn.disabled = false;
+            setStatus("网络错误，无法连接教师机。", true);
+          };
+
+          xhr.send(encodeForm(payload));
+          return false;
+        };
+      })();
+    </script>
+  </body>
+</html>

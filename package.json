@@ -1,0 +1,9 @@
+{
+  "name": "lan-classroom-tool",
+  "version": "1.0.0",
+  "private": true,
+  "description": "局域网课堂提交与展示工具（零三方依赖）",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
