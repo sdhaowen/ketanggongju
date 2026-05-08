@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>学生提交端</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div class="container">
+      <div class="card">
+        <h1>学生提交端</h1>
+        <p class="muted">先查看老师发布的当前题目，再提交答案。</p>
+      </div>
+
+      <div class="card">
+        <h2>当前题目</h2>
+        <div id="questionPanel" class="question-panel">
+          <p class="muted">正在获取当前题目...</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <form id="submitForm">
+          <div class="row">
+            <div class="col">
+              <label for="studentName">姓名</label>
+              <input id="studentName" name="studentName" type="text" maxlength="40" required />
+            </div>
+            <div class="col">
+              <label for="className">班级/小组（可选）</label>
+              <input id="className" name="className" type="text" maxlength="40" />
+            </div>
+          </div>
+
+          <label for="content">提交内容</label>
+          <textarea id="content" name="content" maxlength="2000" required></textarea>
+
+          <div style="margin-top: 12px">
+            <button id="submitBtn" type="submit">提交</button>
+          </div>
+
+          <div id="statusText" class="status"></div>
+        </form>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        var form = document.getElementById("submitForm");
+        var submitBtn = document.getElementById("submitBtn");
+        var statusText = document.getElementById("statusText");
+        var questionPanel = document.getElementById("questionPanel");
+        var studentNameInput = document.getElementById("studentName");
+        var classNameInput = document.getElementById("className");
+        var contentInput = document.getElementById("content");
+        var currentQuestionId = 0;
+        var hasCurrentQuestion = false;
+
+        var storageKey = "lan-classroom-student-profile";
+        try {
+          var saved = localStorage.getItem(storageKey);
+          if (saved) {
+            var savedObj = JSON.parse(saved);
+            if (savedObj.studentName) {
+              studentNameInput.value = savedObj.studentName;
+            }
+            if (savedObj.className) {
+              classNameInput.value = savedObj.className;
+            }
+          }
+        } catch (e) {}
+
+        function setStatus(message, isError) {
+          statusText.style.color = isError ? "#a93226" : "#2046a1";
+          statusText.innerHTML = message;
+        }
+
+        function escapeHtml(text) {
+          var str = text == null ? "" : String(text);
+          return str
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        }
+
+        function setFormEnabled(enabled) {
+          submitBtn.disabled = !enabled;
+          contentInput.disabled = !enabled;
+        }
+
+        function renderCurrentQuestion(question) {
+          if (!question) {
+            hasCurrentQuestion = false;
+            currentQuestionId = 0;
+            setFormEnabled(false);
+            questionPanel.innerHTML =
+              '<p class="muted">当前没有进行中的题目，请等待老师发布后再提交。</p>';
+            return;
+          }
+
+          hasCurrentQuestion = true;
+          currentQuestionId = question.id;
+          setFormEnabled(true);
+          questionPanel.innerHTML =
+            "<p><strong>题目 " +
+            escapeHtml(question.id) +
+            "：</strong>" +
+            escapeHtml(question.title) +
+            "</p>" +
+            "<p>" +
+            escapeHtml(question.description).replace(/\n/g, "<br />") +
+            "</p>" +
+            "<p class='muted'>发布时间：" +
+            escapeHtml(question.publishedAt) +
+            "</p>";
+        }
+
+        function fetchCurrentQuestion(silent) {
+          var xhr = new XMLHttpRequest();
+          xhr.open("GET", "/api/question/current", true);
+          xhr.onreadystatechange = function () {
+            if (xhr.readyState !== 4) {
+              return;
+            }
+
+            if (xhr.status >= 200 && xhr.status < 300) {
+              var response;
+              try {
+                response = JSON.parse(xhr.responseText);
+              } catch (error) {
+                if (!silent) {
+                  setStatus("获取题目失败：返回数据格式错误。", true);
+                }
+                return;
+              }
+
+              renderCurrentQuestion(response.currentQuestion || null);
+              return;
+            }
+
+            if (!silent) {
+              setStatus("获取当前题目失败，状态码：" + xhr.status, true);
+            }
+          };
+
+          xhr.onerror = function () {
+            if (!silent) {
+              setStatus("网络错误，无法获取当前题目。", true);
+            }
+          };
+          xhr.send(null);
+        }
+
+        function encodeForm(dataObj) {
+          var pairs = [];
+          for (var key in dataObj) {
+            if (dataObj.hasOwnProperty(key)) {
+              pairs.push(encodeURIComponent(key) + "=" + encodeURIComponent(dataObj[key]));
+            }
+          }
+          return pairs.join("&");
+        }
+
+        form.onsubmit = function (event) {
+          if (event && event.preventDefault) {
+            event.preventDefault();
+          }
+
+          var payload = {
+            studentName: studentNameInput.value.replace(/\r/g, "").trim(),
+            className: classNameInput.value.replace(/\r/g, "").trim(),
+            content: contentInput.value.replace(/\r/g, "").trim(),
+            questionId: currentQuestionId,
+          };
+
+          if (!hasCurrentQuestion || !currentQuestionId) {
+            setStatus("当前没有可提交的题目，请等待老师发布。", true);
+            return false;
+          }
+
+          if (!payload.studentName) {
+            setStatus("请先填写姓名", true);
+            return false;
+          }
+
+          if (!payload.content) {
+            setStatus("请先填写提交内容", true);
+            return false;
+          }
+
+          submitBtn.disabled = true;
+          setStatus("提交中，请稍候...", false);
+
+          try {
+            localStorage.setItem(
+              storageKey,
+              JSON.stringify({
+                studentName: payload.studentName,
+                className: payload.className,
+              })
+            );
+          } catch (e2) {}
+
+          var xhr = new XMLHttpRequest();
+          xhr.open("POST", "/api/submissions", true);
+          xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
+
+          xhr.onreadystatechange = function () {
+            if (xhr.readyState !== 4) {
+              return;
+            }
+            submitBtn.disabled = false;
+
+            if (xhr.status >= 200 && xhr.status < 300) {
+              var response;
+              try {
+                response = JSON.parse(xhr.responseText);
+              } catch (parseError) {
+                setStatus("提交成功，但解析返回失败。", false);
+                contentInput.value = "";
+                return;
+              }
+
+              var submitId = response && response.submission ? response.submission.id : "-";
+              var submitTime = response && response.submission ? response.submission.createdAt : "";
+              setStatus("提交成功！编号：" + submitId + "，时间：" + submitTime, false);
+              contentInput.value = "";
+              return;
+            }
+
+            var errorText = "提交失败，请稍后重试。";
+            try {
+              var errObj = JSON.parse(xhr.responseText);
+              if (errObj && errObj.message) {
+                errorText = errObj.message;
+              }
+            } catch (e3) {}
+            setStatus(errorText, true);
+          };
+
+          xhr.onerror = function () {
+            submitBtn.disabled = false;
+            setStatus("网络错误，无法连接教师机。", true);
+          };
+
+          xhr.send(encodeForm(payload));
+          return false;
+        };
+
+        fetchCurrentQuestion(false);
+        setInterval(function () {
+          fetchCurrentQuestion(true);
+        }, 2000);
+      })();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,158 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", "Microsoft YaHei", Arial, sans-serif;
+  background: #f5f7fb;
+  color: #1a1a1a;
+}
+
+.container {
+  max-width: 980px;
+  margin: 24px auto;
+  padding: 16px;
+}
+
+.card {
+  background: #ffffff;
+  border: 1px solid #dfe4ef;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+h1,
+h2 {
+  margin: 0 0 12px;
+  font-weight: 600;
+}
+
+.muted {
+  color: #666;
+  font-size: 13px;
+}
+
+label {
+  display: block;
+  margin: 8px 0 4px;
+  font-size: 14px;
+}
+
+input,
+textarea,
+button,
+select {
+  font-size: 14px;
+}
+
+input[type="text"],
+textarea {
+  width: 100%;
+  border: 1px solid #b9c2d8;
+  border-radius: 6px;
+  padding: 10px;
+  outline: none;
+  background: #fff;
+}
+
+textarea {
+  min-height: 120px;
+  resize: vertical;
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.row > .col {
+  flex: 1;
+  min-width: 220px;
+}
+
+button {
+  border: none;
+  border-radius: 6px;
+  background: #2e6cf6;
+  color: #fff;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+
+button.secondary {
+  background: #62728f;
+}
+
+button.danger {
+  background: #c0392b;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.status {
+  margin-top: 10px;
+  font-size: 13px;
+  color: #2046a1;
+}
+
+.question-panel {
+  border: 1px solid #e2e8f7;
+  border-radius: 6px;
+  padding: 12px;
+  background: #f9fbff;
+  line-height: 1.6;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+th,
+td {
+  border-bottom: 1px solid #eceff6;
+  padding: 8px;
+  text-align: left;
+  vertical-align: top;
+  word-break: break-word;
+  font-size: 13px;
+}
+
+thead th {
+  background: #f4f6fc;
+  position: sticky;
+  top: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.stat-box {
+  display: inline-block;
+  margin-right: 12px;
+  font-size: 13px;
+  color: #38445d;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .container {
+    margin: 12px auto;
+    padding: 10px;
+  }
+}

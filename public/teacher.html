@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>教师展示端</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div class="container">
+      <div class="card">
+        <h1>教师端：题目发布</h1>
+        <div class="row">
+          <div class="col">
+            <label for="questionTitle">题目标题</label>
+            <input id="questionTitle" type="text" maxlength="120" placeholder="例如：默写古诗《登鹳雀楼》" />
+          </div>
+        </div>
+        <label for="questionDescription">题目内容</label>
+        <textarea
+          id="questionDescription"
+          maxlength="2000"
+          placeholder="输入完整题目要求，学生端会自动显示。"
+        ></textarea>
+
+        <div class="row" style="margin-top: 8px">
+          <div class="col" style="max-width: 280px">
+            <label for="teacherKey">教师口令（可选）</label>
+            <input id="teacherKey" type="text" maxlength="120" placeholder="未设置可留空" />
+          </div>
+        </div>
+
+        <div class="toolbar" style="margin-top: 12px">
+          <button id="publishBtn" type="button">发布题目</button>
+          <button id="closeQuestionBtn" class="secondary" type="button">结束当前题目</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>当前进行中的题目</h2>
+        <div id="currentQuestionPanel" class="question-panel">
+          <p class="muted">正在加载...</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>提交管理</h2>
+        <div class="toolbar">
+          <button id="refreshBtn" type="button">立即刷新</button>
+          <button id="exportBtn" class="secondary" type="button">导出 CSV</button>
+          <button id="clearBtn" class="danger" type="button">清空数据</button>
+          <span class="muted">自动刷新：每 2 秒</span>
+        </div>
+        <div>
+          <span class="stat-box">总提交数：<strong id="totalCount">0</strong></span>
+          <span class="stat-box">最新编号：<strong id="latestId">0</strong></span>
+          <span class="stat-box">最近刷新：<strong id="lastRefresh">-</strong></span>
+        </div>
+        <div id="statusText" class="status"></div>
+      </div>
+
+      <div class="card">
+        <h2>提交列表</h2>
+        <div style="max-height: 65vh; overflow: auto">
+          <table>
+            <thead>
+              <tr>
+                <th class="nowrap" style="width: 74px">编号</th>
+                <th class="nowrap" style="width: 84px">题号</th>
+                <th class="nowrap" style="width: 160px">题目标题</th>
+                <th class="nowrap" style="width: 170px">时间</th>
+                <th class="nowrap" style="width: 120px">姓名</th>
+                <th class="nowrap" style="width: 120px">班级/小组</th>
+                <th>内容</th>
+                <th class="nowrap" style="width: 120px">IP</th>
+              </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        var publishBtn = document.getElementById("publishBtn");
+        var closeQuestionBtn = document.getElementById("closeQuestionBtn");
+        var questionTitleInput = document.getElementById("questionTitle");
+        var questionDescriptionInput = document.getElementById("questionDescription");
+        var teacherKeyInput = document.getElementById("teacherKey");
+        var currentQuestionPanel = document.getElementById("currentQuestionPanel");
+        var refreshBtn = document.getElementById("refreshBtn");
+        var exportBtn = document.getElementById("exportBtn");
+        var clearBtn = document.getElementById("clearBtn");
+        var totalCount = document.getElementById("totalCount");
+        var latestId = document.getElementById("latestId");
+        var lastRefresh = document.getElementById("lastRefresh");
+        var statusText = document.getElementById("statusText");
+        var tableBody = document.getElementById("tableBody");
+
+        var allSubmissions = [];
+        var currentQuestion = null;
+
+        function setStatus(message, isError) {
+          statusText.style.color = isError ? "#a93226" : "#2046a1";
+          statusText.innerHTML = message;
+        }
+
+        function escapeHtml(text) {
+          var str = text == null ? "" : String(text);
+          return str
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        }
+
+        function renderTable() {
+          if (!allSubmissions.length) {
+            tableBody.innerHTML = '<tr><td colspan="8" class="muted">暂无提交</td></tr>';
+            return;
+          }
+
+          var rows = [];
+          for (var i = allSubmissions.length - 1; i >= 0; i -= 1) {
+            var item = allSubmissions[i];
+            rows.push(
+              "<tr>" +
+                "<td class='nowrap'>" +
+                escapeHtml(item.id) +
+                "</td>" +
+                "<td class='nowrap'>" +
+                escapeHtml(item.questionId || "-") +
+                "</td>" +
+                "<td>" +
+                escapeHtml(item.questionTitle || "-") +
+                "</td>" +
+                "<td class='nowrap'>" +
+                escapeHtml(item.createdAt) +
+                "</td>" +
+                "<td>" +
+                escapeHtml(item.studentName) +
+                "</td>" +
+                "<td>" +
+                escapeHtml(item.className || "-") +
+                "</td>" +
+                "<td>" +
+                escapeHtml(item.content) +
+                "</td>" +
+                "<td class='nowrap'>" +
+                escapeHtml(item.clientIp || "-") +
+                "</td>" +
+                "</tr>"
+            );
+          }
+
+          tableBody.innerHTML = rows.join("");
+        }
+
+        function renderCurrentQuestion() {
+          if (!currentQuestion) {
+            currentQuestionPanel.innerHTML =
+              '<p class="muted">当前没有进行中的题目，学生端将无法提交。</p>';
+            return;
+          }
+
+          currentQuestionPanel.innerHTML =
+            "<p><strong>题目 " +
+            escapeHtml(currentQuestion.id) +
+            "：</strong>" +
+            escapeHtml(currentQuestion.title) +
+            "</p>" +
+            "<p>" +
+            escapeHtml(currentQuestion.description).replace(/\n/g, "<br />") +
+            "</p>" +
+            "<p class='muted'>发布时间：" +
+            escapeHtml(currentQuestion.publishedAt) +
+            "</p>";
+        }
+
+        function getTeacherKey() {
+          return (teacherKeyInput.value || "").replace(/\r/g, "").trim();
+        }
+
+        function encodeForm(dataObj) {
+          var pairs = [];
+          for (var key in dataObj) {
+            if (dataObj.hasOwnProperty(key)) {
+              pairs.push(encodeURIComponent(key) + "=" + encodeURIComponent(dataObj[key]));
+            }
+          }
+          return pairs.join("&");
+        }
+
+        function refreshData() {
+          var xhr = new XMLHttpRequest();
+          xhr.open("GET", "/api/submissions", true);
+          xhr.onreadystatechange = function () {
+            if (xhr.readyState !== 4) {
+              return;
+            }
+
+            if (xhr.status >= 200 && xhr.status < 300) {
+              var response;
+              try {
+                response = JSON.parse(xhr.responseText);
+              } catch (error) {
+                setStatus("刷新失败：返回数据格式错误。", true);
+                return;
+              }
+
+              allSubmissions = response.submissions || [];
+              currentQuestion = response.currentQuestion || null;
+              totalCount.innerHTML = String(response.total || 0);
+              latestId.innerHTML = String(response.latestId || 0);
+              lastRefresh.innerHTML = new Date().toLocaleTimeString();
+              renderCurrentQuestion();
+              renderTable();
+              setStatus("刷新成功", false);
+              return;
+            }
+
+            setStatus("刷新失败，状态码：" + xhr.status, true);
+          };
+
+          xhr.onerror = function () {
+            setStatus("网络错误，无法连接服务端。", true);
+          };
+          xhr.send(null);
+        }
+
+        function publishQuestion() {
+          var title = (questionTitleInput.value || "").replace(/\r/g, "").trim();
+          var description = (questionDescriptionInput.value || "").replace(/\r/g, "").trim();
+          if (!title) {
+            setStatus("请填写题目标题。", true);
+            return;
+          }
+          if (!description) {
+            setStatus("请填写题目内容。", true);
+            return;
+          }
+
+          publishBtn.disabled = true;
+          var xhr = new XMLHttpRequest();
+          xhr.open("POST", "/api/question/publish", true);
+          xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
+          xhr.onreadystatechange = function () {
+            if (xhr.readyState !== 4) {
+              return;
+            }
+            publishBtn.disabled = false;
+
+            if (xhr.status >= 200 && xhr.status < 300) {
+              setStatus("题目发布成功。", false);
+              questionDescriptionInput.value = "";
+              refreshData();
+              return;
+            }
+
+            var message = "题目发布失败。";
+            try {
+              var errorObj = JSON.parse(xhr.responseText);
+              if (errorObj && errorObj.message) {
+                message = errorObj.message;
+              }
+            } catch (e) {}
+            setStatus(message, true);
+          };
+          xhr.onerror = function () {
+            publishBtn.disabled = false;
+            setStatus("网络错误，无法发布题目。", true);
+          };
+          xhr.send(
+            encodeForm({
+              title: title,
+              description: description,
+              teacherKey: getTeacherKey(),
+            })
+          );
+        }
+
+        function closeCurrentQuestion() {
+          if (!window.confirm("结束当前题目后，学生将不能继续提交，是否继续？")) {
+            return;
+          }
+
+          closeQuestionBtn.disabled = true;
+          var xhr = new XMLHttpRequest();
+          xhr.open("POST", "/api/question/close", true);
+          xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
+          xhr.onreadystatechange = function () {
+            if (xhr.readyState !== 4) {
+              return;
+            }
+            closeQuestionBtn.disabled = false;
+
+            if (xhr.status >= 200 && xhr.status < 300) {
+              setStatus("当前题目已结束。", false);
+              refreshData();
+              return;
+            }
+
+            var message = "结束题目失败。";
+            try {
+              var errorObj = JSON.parse(xhr.responseText);
+              if (errorObj && errorObj.message) {
+                message = errorObj.message;
+              }
+            } catch (e) {}
+            setStatus(message, true);
+          };
+          xhr.onerror = function () {
+            closeQuestionBtn.disabled = false;
+            setStatus("网络错误，无法结束题目。", true);
+          };
+          xhr.send(
+            encodeForm({
+              teacherKey: getTeacherKey(),
+            })
+          );
+        }
+
+        function toCsvLine(values) {
+          var result = [];
+          for (var i = 0; i < values.length; i += 1) {
+            var value = values[i] == null ? "" : String(values[i]);
+            value = value.replace(/"/g, '""');
+            result.push('"' + value + '"');
+          }
+          return result.join(",");
+        }
+
+        function exportCsv() {
+          if (!allSubmissions.length) {
+            setStatus("暂无数据可导出。", true);
+            return;
+          }
+
+          var lines = [];
+          lines.push(toCsvLine(["编号", "题号", "题目标题", "时间", "姓名", "班级/小组", "内容", "IP"]));
+          for (var i = 0; i < allSubmissions.length; i += 1) {
+            var item = allSubmissions[i];
+            lines.push(
+              toCsvLine([
+                item.id,
+                item.questionId || "",
+                item.questionTitle || "",
+                item.createdAt,
+                item.studentName,
+                item.className || "",
+                item.content,
+                item.clientIp || "",
+              ])
+            );
+          }
+
+          var csvContent = "\ufeff" + lines.join("\r\n");
+          var blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+          if (window.navigator.msSaveBlob) {
+            window.navigator.msSaveBlob(blob, "submissions.csv");
+            return;
+          }
+
+          var link = document.createElement("a");
+          link.href = URL.createObjectURL(blob);
+          link.download = "submissions.csv";
+          link.style.display = "none";
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+        }
+
+        function clearAll() {
+          var tip = "将清空全部提交记录，是否继续？";
+          if (!window.confirm(tip)) {
+            return;
+          }
+
+          var body = "teacherKey=" + encodeURIComponent(getTeacherKey());
+
+          var xhr = new XMLHttpRequest();
+          xhr.open("POST", "/api/reset", true);
+          xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
+          xhr.onreadystatechange = function () {
+            if (xhr.readyState !== 4) {
+              return;
+            }
+
+            if (xhr.status >= 200 && xhr.status < 300) {
+              setStatus("已清空数据。", false);
+              refreshData();
+              return;
+            }
+
+            var message = "清空失败。";
+            try {
+              var errorObj = JSON.parse(xhr.responseText);
+              if (errorObj && errorObj.message) {
+                message = errorObj.message;
+              }
+            } catch (e) {}
+            setStatus(message, true);
+          };
+          xhr.send(body);
+        }
+
+        publishBtn.onclick = publishQuestion;
+        closeQuestionBtn.onclick = closeCurrentQuestion;
+        refreshBtn.onclick = refreshData;
+        exportBtn.onclick = exportCsv;
+        clearBtn.onclick = clearAll;
+
+        refreshData();
+        setInterval(refreshData, 2000);
+      })();
+    </script>
+  </body>
+</html>
