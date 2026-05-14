@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>《设计我的种植园》互动教学平台</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50:  '#eefcf5',
+              100: '#d6f5e6',
+              200: '#aeead0',
+              300: '#7cd9b2',
+              400: '#46c192',
+              500: '#22a87a',
+              600: '#168a63',
+              700: '#0f6c4f',
+              800: '#0a523d',
+              900: '#073d2e',
+            },
+            sky2: {
+              500: '#1ea7e0',
+              600: '#1689bd',
+            }
+          },
+          fontFamily: {
+            sans: ['"PingFang SC"', '"Microsoft YaHei"', 'system-ui', 'sans-serif']
+          },
+          boxShadow: {
+            soft: '0 6px 20px -8px rgba(16, 102, 75, 0.18)',
+            card: '0 10px 30px -12px rgba(16, 102, 75, 0.22)',
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <style>
+    body {
+      background:
+        radial-gradient(1200px 600px at 10% -10%, #e7faf0 0%, transparent 60%),
+        radial-gradient(900px 500px at 95% 0%, #d9f3fb 0%, transparent 60%),
+        #f5f9f6;
+      min-height: 100vh;
+    }
+    /* Header gradient inspired by screenshot */
+    .header-bg {
+      background: linear-gradient(120deg, #1ea7e0 0%, #1ec1a5 45%, #2dc36b 100%);
+      position: relative;
+      overflow: hidden;
+    }
+    .header-bg::after {
+      content: '';
+      position: absolute;
+      right: -120px;
+      top: -120px;
+      width: 360px;
+      height: 360px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,255,255,0.25), rgba(255,255,255,0) 65%);
+    }
+    .header-bg::before {
+      content: '';
+      position: absolute;
+      left: 40%;
+      bottom: -160px;
+      width: 380px;
+      height: 380px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,255,255,0.18), rgba(255,255,255,0) 65%);
+    }
+    /* Pretty scrollbar inside task list */
+    .nice-scroll::-webkit-scrollbar { width: 6px; }
+    .nice-scroll::-webkit-scrollbar-thumb { background: #cfe7da; border-radius: 999px; }
+    /* Soil texture */
+    .soil {
+      background:
+        radial-gradient(ellipse at 30% 30%, #a06a3a 0%, #7a4a23 55%, #5d3818 100%);
+      box-shadow: inset 0 6px 14px rgba(0,0,0,0.15), inset 0 -6px 14px rgba(0,0,0,0.25);
+    }
+    .pot {
+      background: linear-gradient(180deg, #d97a4f 0%, #b65a35 70%, #8a3f23 100%);
+      clip-path: polygon(6% 0, 94% 0, 86% 100%, 14% 100%);
+    }
+    .pot-rim {
+      background: linear-gradient(180deg, #e58b5e 0%, #c2693f 100%);
+      border-radius: 6px;
+    }
+    .leaf {
+      background: linear-gradient(135deg, #4bbf7a 0%, #2f9a59 100%);
+      border-radius: 100% 0 100% 0;
+    }
+    .leaf.flip {
+      border-radius: 0 100% 0 100%;
+    }
+    .stem {
+      background: linear-gradient(180deg, #3aa466, #2a7d4d);
+      border-radius: 999px;
+    }
+    .tomato {
+      background: radial-gradient(circle at 35% 35%, #ff8b6b 0%, #ef4c3a 55%, #b9281a 100%);
+      box-shadow: inset -4px -6px 10px rgba(0,0,0,0.25), 0 4px 10px rgba(0,0,0,0.12);
+    }
+    .label-pill {
+      background: #ffffff;
+      border: 1px solid #d5ecd9;
+      box-shadow: 0 6px 16px -8px rgba(16, 102, 75, 0.25);
+    }
+    .conn-line {
+      stroke: #9bd3b3;
+      stroke-dasharray: 4 4;
+      stroke-width: 1.5;
+      fill: none;
+    }
+    .tag-chip {
+      background: rgba(255,255,255,0.18);
+      border: 1px solid rgba(255,255,255,0.35);
+      color: #ffffff;
+      backdrop-filter: blur(4px);
+    }
+    /* Custom checkbox */
+    .task-check {
+      appearance: none;
+      width: 18px; height: 18px;
+      border: 1.5px solid #c2dccb;
+      border-radius: 5px;
+      background: #fff;
+      display: inline-block;
+      position: relative;
+      cursor: pointer;
+      transition: all .15s ease;
+      flex-shrink: 0;
+    }
+    .task-check:checked {
+      background: #22a87a;
+      border-color: #22a87a;
+    }
+    .task-check:checked::after {
+      content: '';
+      position: absolute;
+      left: 5px; top: 1px;
+      width: 5px; height: 10px;
+      border: solid #fff;
+      border-width: 0 2px 2px 0;
+      transform: rotate(45deg);
+    }
+    .task-row.completed .task-text {
+      color: #168a63;
+      font-weight: 600;
+    }
+    .task-row.completed {
+      background: linear-gradient(90deg, #ecfbf2 0%, #f4fbf6 100%);
+      border-color: #c8ecd6 !important;
+    }
+    /* Range slider styling */
+    input[type=range] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #aee7c8 0%, #22a87a 100%);
+      outline: none;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px; height: 16px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2px solid #22a87a;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+    }
+    .nav-tab.active {
+      background: #e8f8ee;
+      color: #0f6c4f;
+      font-weight: 600;
+      border-color: #c8ecd6;
+    }
+    .step-num {
+      width: 22px; height: 22px;
+      border-radius: 50%;
+      background: #22a87a;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    /* Subtle pulse for sensors */
+    @keyframes blip {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.12); opacity: 0.85; }
+    }
+    .blip { animation: blip 2.2s ease-in-out infinite; }
+  </style>
+</head>
+<body class="font-sans text-slate-800">
+
+  <div class="max-w-[1200px] mx-auto px-5 py-6">
+    <!-- ============ HEADER ============ -->
+    <header class="header-bg rounded-2xl p-7 md:p-9 text-white shadow-card relative">
+      <div class="relative z-10">
+        <span class="inline-block text-xs md:text-sm bg-white/20 border border-white/30 rounded-full px-3 py-1 mb-3">
+          第 17 课 · 设计阶段
+        </span>
+        <h1 class="text-2xl md:text-4xl font-extrabold tracking-wide leading-tight drop-shadow-sm">
+          《设计我的种植园》<span class="font-bold">互动教学平台</span>
+        </h1>
+        <p class="mt-3 text-white/90 text-sm md:text-[15px] max-w-3xl leading-relaxed">
+          从 "知道智能种植大棚" 走向 "会设计小型智能种植园"。本课重点是明确植物、环境、设备、子系统、阈值，并能画出"输入—计算—输出—反馈"的工作过程示意图。
+        </p>
+
+        <div class="mt-5 flex flex-wrap gap-2">
+          <span class="tag-chip text-xs md:text-sm rounded-full px-3 py-1">小型控制系统设计</span>
+          <span class="tag-chip text-xs md:text-sm rounded-full px-3 py-1">植物生长条件量化</span>
+          <span class="tag-chip text-xs md:text-sm rounded-full px-3 py-1">阈值设定</span>
+          <span class="tag-chip text-xs md:text-sm rounded-full px-3 py-1">土壤湿度控制</span>
+          <span class="tag-chip text-xs md:text-sm rounded-full px-3 py-1">光照控制</span>
+          <span class="tag-chip text-xs md:text-sm rounded-full px-3 py-1">温度控制</span>
+          <span class="tag-chip text-xs md:text-sm rounded-full px-3 py-1">输入—计算—输出—反馈</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- ============ NAV TABS ============ -->
+    <nav class="mt-5 flex flex-wrap gap-2">
+      <button class="nav-tab active text-sm rounded-lg border border-transparent px-4 py-2 transition bg-white/0">
+        🛠️ 设计工作室
+      </button>
+      <button class="nav-tab text-sm rounded-lg border border-slate-200 px-4 py-2 transition bg-white hover:bg-brand-50 text-slate-600">
+        🧪 阈值实验室
+      </button>
+      <button class="nav-tab text-sm rounded-lg border border-slate-200 px-4 py-2 transition bg-white hover:bg-brand-50 text-slate-600">
+        🗺️ 示意图搭建
+      </button>
+      <button class="nav-tab text-sm rounded-lg border border-slate-200 px-4 py-2 transition bg-white hover:bg-brand-50 text-slate-600">
+        🎯 量化挑战
+      </button>
+      <button class="nav-tab text-sm rounded-lg border border-slate-200 px-4 py-2 transition bg-white hover:bg-brand-50 text-slate-600">
+        🔢 数学与逻辑
+      </button>
+      <button class="nav-tab text-sm rounded-lg border border-slate-200 px-4 py-2 transition bg-white hover:bg-brand-50 text-slate-600">
+        📘 我的方案书
+      </button>
+    </nav>
+
+    <!-- ============ MAIN GRID ============ -->
+    <main class="mt-5 grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-5">
+
+      <!-- ========== LEFT / CENTER MAIN CARD ========== -->
+      <section class="bg-white rounded-2xl shadow-card p-6">
+        <div class="flex items-center gap-2">
+          <span class="text-2xl">🌱</span>
+          <h2 class="text-lg md:text-xl font-bold text-slate-800">智能种植园设计工作室</h2>
+        </div>
+        <p class="text-sm text-slate-500 mt-1">
+          填写种植对象、环境、设备等条件，系统会帮你生成一个小型智能种植方案。
+        </p>
+
+        <!-- Step strip -->
+        <div class="mt-4 rounded-xl bg-brand-50 border border-brand-100 px-4 py-3 text-sm text-brand-800 leading-relaxed">
+          <span class="font-semibold">设计步骤：</span>
+          确定种植对象 → 确定搭建环境 → 明确主要设备 → 确定子系统名称和功能 → 根据植物需求设定阈值 → 描述工作过程。
+        </div>
+
+        <!-- Inner two columns: form + diagram -->
+        <div class="mt-5 grid grid-cols-1 md:grid-cols-2 gap-5">
+
+          <!-- ===== FORM ===== -->
+          <div class="space-y-4">
+            <div>
+              <label class="block text-sm font-semibold text-slate-700 mb-1">设计者姓名 / 小组名</label>
+              <input id="designerName" type="text"
+                placeholder="例如：六年级一班智慧种植小组"
+                class="w-full text-sm rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-brand-400 focus:ring-2 focus:ring-brand-200 outline-none px-3 py-2 transition" />
+            </div>
+
+            <div>
+              <label class="flex items-center text-sm font-semibold text-slate-700 mb-1">
+                <span class="step-num mr-2">1</span>选择种植对象
+              </label>
+              <select id="plantSelect" class="w-full text-sm rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-brand-400 outline-none px-3 py-2 transition">
+                <option>🍅 西红柿幼苗</option>
+                <option>🥬 生菜</option>
+                <option>🌶️ 辣椒</option>
+                <option>🍓 草莓</option>
+                <option>🌿 薄荷</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="flex items-center text-sm font-semibold text-slate-700 mb-1">
+                <span class="step-num mr-2">2</span>选择搭建环境
+              </label>
+              <select id="envSelect" class="w-full text-sm rounded-lg border border-slate-200 bg-slate-50 focus:bg-white focus:border-brand-400 outline-none px-3 py-2 transition">
+                <option>🪴 带土的花盆</option>
+                <option>🏡 室内阳台</option>
+                <option>🏫 教室角落</option>
+                <option>🌤️ 户外小棚</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="flex items-center text-sm font-semibold text-slate-700 mb-2">
+                <span class="step-num mr-2">3</span>推荐阈值范围
+              </label>
+
+              <div class="space-y-3">
+                <div>
+                  <div class="flex justify-between text-xs text-slate-500 mb-1">
+                    <span>土壤湿度</span>
+                    <span><span id="moistureVal" class="font-semibold text-brand-700">55</span>%</span>
+                  </div>
+                  <input id="moisture" type="range" min="0" max="100" value="55" />
+                  <div class="flex justify-between text-[11px] text-slate-400 mt-0.5">
+                    <span>建议 40% – 70%</span>
+                    <span>过低需补水</span>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="flex justify-between text-xs text-slate-500 mb-1">
+                    <span>光照强度</span>
+                    <span><span id="lightVal" class="font-semibold text-brand-700">7000</span> lx</span>
+                  </div>
+                  <input id="light" type="range" min="0" max="20000" value="7000" />
+                  <div class="flex justify-between text-[11px] text-slate-400 mt-0.5">
+                    <span>建议 5000 – 12000 lx</span>
+                    <span>过低需补光</span>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="flex justify-between text-xs text-slate-500 mb-1">
+                    <span>环境温度</span>
+                    <span><span id="tempVal" class="font-semibold text-brand-700">22</span>℃</span>
+                  </div>
+                  <input id="temp" type="range" min="0" max="40" value="22" />
+                  <div class="flex justify-between text-[11px] text-slate-400 mt-0.5">
+                    <span>建议 18℃ – 26℃</span>
+                    <span>过高需通风</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <button id="generateBtn" class="w-full mt-2 bg-gradient-to-r from-brand-500 to-sky2-500 hover:from-brand-600 hover:to-sky2-600 text-white font-semibold rounded-lg py-2.5 text-sm shadow-soft transition">
+              ✨ 生成我的种植方案
+            </button>
+          </div>
+
+          <!-- ===== DIAGRAM ===== -->
+          <div class="relative rounded-xl border border-brand-100 bg-gradient-to-b from-sky-50 via-emerald-50 to-amber-50 overflow-hidden min-h-[440px]">
+
+            <!-- Sun -->
+            <div class="absolute right-4 top-4 w-12 h-12 rounded-full bg-yellow-300 shadow-[0_0_30px_8px_rgba(253,224,71,0.55)]"></div>
+
+            <!-- Labels (devices / sensors) -->
+            <!-- Top: 补光灯 -->
+            <div class="absolute left-1/2 -translate-x-1/2 top-4 label-pill rounded-full px-3 py-1 text-xs flex items-center gap-1.5">
+              <span>💡</span><span>补光灯</span>
+            </div>
+
+            <!-- Right top: 温湿度计 -->
+            <div class="absolute right-3 top-24 label-pill rounded-full px-3 py-1 text-xs flex items-center gap-1.5">
+              <span>🌡️</span><span>温湿度计</span>
+            </div>
+
+            <!-- Right middle: 风扇 -->
+            <div class="absolute right-3 top-44 label-pill rounded-full px-3 py-1 text-xs flex items-center gap-1.5">
+              <span>🌀</span><span>风扇</span>
+            </div>
+
+            <!-- Left middle: 光线传感器 -->
+            <div class="absolute left-3 top-24 label-pill rounded-full px-3 py-1 text-xs flex items-center gap-1.5">
+              <span class="inline-block w-2 h-2 rounded-full bg-amber-400 blip"></span>
+              <span>光线传感器</span>
+            </div>
+
+            <!-- Left bottom: 土壤湿度传感器 -->
+            <div class="absolute left-3 bottom-28 label-pill rounded-full px-3 py-1 text-xs flex items-center gap-1.5">
+              <span class="inline-block w-2 h-2 rounded-full bg-sky-400 blip"></span>
+              <span>土壤湿度传感器</span>
+            </div>
+
+            <!-- Bottom left: 喷淋头 -->
+            <div class="absolute left-1/3 bottom-3 label-pill rounded-full px-3 py-1 text-xs flex items-center gap-1.5">
+              <span>💧</span><span>喷淋头</span>
+            </div>
+
+            <!-- Bottom right: 排风口 -->
+            <div class="absolute right-1/4 bottom-3 label-pill rounded-full px-3 py-1 text-xs flex items-center gap-1.5">
+              <span>🍃</span><span>排风口</span>
+            </div>
+
+            <!-- Dashed connector lines (SVG) -->
+            <svg class="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none" viewBox="0 0 400 440">
+              <!-- top light to plant top -->
+              <path class="conn-line" d="M200,38 L200,140" />
+              <!-- left light sensor to plant -->
+              <path class="conn-line" d="M90,118 L170,170" />
+              <!-- right thermometer to plant -->
+              <path class="conn-line" d="M315,118 L230,170" />
+              <!-- right fan to leaves -->
+              <path class="conn-line" d="M315,178 L240,200" />
+              <!-- soil sensor to soil -->
+              <path class="conn-line" d="M85,330 L165,355" />
+              <!-- sprinkler to soil -->
+              <path class="conn-line" d="M150,410 L185,380" />
+            </svg>
+
+            <!-- Plant + Pot stack (centered) -->
+            <div class="absolute left-1/2 -translate-x-1/2 bottom-12 w-[200px] h-[300px]">
+              <!-- Stem -->
+              <div class="absolute left-1/2 -translate-x-1/2 bottom-[100px] w-[6px] h-[150px] stem"></div>
+              <!-- Leaves -->
+              <div class="absolute left-[60px] bottom-[200px] w-[40px] h-[40px] leaf rotate-[-30deg] shadow"></div>
+              <div class="absolute right-[60px] bottom-[185px] w-[42px] h-[42px] leaf flip rotate-[30deg] shadow"></div>
+              <div class="absolute left-[55px] bottom-[155px] w-[36px] h-[36px] leaf rotate-[-25deg] shadow opacity-95"></div>
+              <div class="absolute right-[55px] bottom-[145px] w-[38px] h-[38px] leaf flip rotate-[25deg] shadow opacity-95"></div>
+
+              <!-- Tomato fruit -->
+              <div class="absolute left-1/2 -translate-x-1/2 bottom-[195px] w-[30px] h-[30px] tomato rounded-full">
+                <div class="absolute -top-1 left-1/2 -translate-x-1/2 w-3 h-2 bg-green-600 rounded-sm rotate-12"></div>
+              </div>
+
+              <!-- Pot rim -->
+              <div class="absolute left-0 bottom-[80px] w-full h-[14px] pot-rim"></div>
+              <!-- Pot body -->
+              <div class="absolute left-0 bottom-0 w-full h-[90px] pot"></div>
+              <!-- Soil top -->
+              <div class="absolute left-[6px] bottom-[78px] w-[188px] h-[10px] soil rounded-sm"></div>
+            </div>
+
+            <!-- Floating tip pill -->
+            <div class="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 label-pill rounded-full px-3 py-1 text-xs flex items-center gap-1.5 opacity-0" id="alertPill">
+              <span>⚠️</span><span>光线偏暗</span>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Generated plan summary -->
+        <div id="planSummary" class="hidden mt-5 rounded-xl border border-brand-100 bg-brand-50/60 p-4 text-sm text-brand-800 leading-relaxed"></div>
+      </section>
+
+      <!-- ========== RIGHT SIDEBAR ========== -->
+      <aside class="space-y-5">
+
+        <!-- Task list panel -->
+        <div class="bg-white rounded-2xl shadow-card p-5">
+          <div class="flex items-center gap-2">
+            <span class="text-xl">⭐</span>
+            <h3 class="font-bold text-slate-800">学习任务</h3>
+          </div>
+
+          <ul id="taskList" class="mt-4 space-y-2 nice-scroll max-h-[360px] overflow-auto pr-1">
+            <li class="task-row completed flex items-center gap-3 border border-slate-200 rounded-lg px-3 py-2 transition">
+              <input type="checkbox" class="task-check" checked />
+              <span class="task-text text-sm text-slate-700">完成植物与环境选择</span>
+            </li>
+            <li class="task-row flex items-center gap-3 border border-slate-200 rounded-lg px-3 py-2 transition">
+              <input type="checkbox" class="task-check" />
+              <span class="task-text text-sm text-slate-700">完成阈值实验</span>
+            </li>
+            <li class="task-row flex items-center gap-3 border border-slate-200 rounded-lg px-3 py-2 transition">
+              <input type="checkbox" class="task-check" />
+              <span class="task-text text-sm text-slate-700">完成示意图搭建</span>
+            </li>
+            <li class="task-row flex items-center gap-3 border border-slate-200 rounded-lg px-3 py-2 transition">
+              <input type="checkbox" class="task-check" />
+              <span class="task-text text-sm text-slate-700">完成量化挑战</span>
+            </li>
+            <li class="task-row flex items-center gap-3 border border-slate-200 rounded-lg px-3 py-2 transition">
+              <input type="checkbox" class="task-check" />
+              <span class="task-text text-sm text-slate-700">完成逻辑运算体验</span>
+            </li>
+            <li class="task-row flex items-center gap-3 border border-slate-200 rounded-lg px-3 py-2 transition">
+              <input type="checkbox" class="task-check" />
+              <span class="task-text text-sm text-slate-700">生成方案书</span>
+            </li>
+          </ul>
+
+          <!-- Progress bar -->
+          <div class="mt-4">
+            <div class="flex items-center justify-between text-xs text-slate-500 mb-1">
+              <span>学习进度</span>
+              <span><span id="progressPct">17</span>%</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+              <div id="progressBar" class="h-full bg-gradient-to-r from-brand-400 to-sky2-500 transition-all duration-500" style="width: 17%;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Key sentence panel -->
+        <div class="bg-white rounded-2xl shadow-card p-5">
+          <div class="flex items-center gap-2">
+            <span class="text-xl">⭐</span>
+            <h3 class="font-bold text-slate-800">本课关键句</h3>
+          </div>
+          <div class="mt-3 rounded-xl bg-emerald-50 border border-emerald-100 px-4 py-3 text-sm text-emerald-900 leading-relaxed">
+            设计智能种植园时，要先弄清楚植物对环境的要求，再把量化后的生长条件作为阈值，并用"输入—计算—输出—反馈"的结构组合各个控制子系统。
+          </div>
+
+          <div class="mt-4 grid grid-cols-3 gap-2 text-center text-slate-500">
+            <button class="rounded-lg py-2 hover:bg-brand-50 transition">
+              <div class="text-lg">👍</div>
+              <div class="text-xs mt-0.5"><span id="likeCount">11</span></div>
+            </button>
+            <button class="rounded-lg py-2 hover:bg-brand-50 transition">
+              <div class="text-lg">❤️</div>
+              <div class="text-xs mt-0.5"><span id="loveCount">47</span></div>
+            </button>
+            <button class="rounded-lg py-2 hover:bg-brand-50 transition">
+              <div class="text-lg">⭐</div>
+              <div class="text-xs mt-0.5"><span id="starCount">7</span></div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Teacher card -->
+        <div class="bg-white rounded-2xl shadow-card p-4 flex items-center gap-3">
+          <div class="w-11 h-11 rounded-full bg-gradient-to-br from-brand-400 to-sky2-500 text-white flex items-center justify-center font-bold">师</div>
+          <div class="flex-1 min-w-0">
+            <div class="text-sm font-semibold text-slate-800 truncate">信息科技教育</div>
+            <div class="text-xs text-slate-500">人教版 · 六年级信息科技 · 第17课</div>
+          </div>
+          <button class="text-xs bg-brand-500 hover:bg-brand-600 text-white rounded-full px-3 py-1">+ 关注</button>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="text-center text-xs text-slate-400 py-6 mt-4">
+      © 2026 信息科技教育 · 《设计我的种植园》互动教学示例
+    </footer>
+  </div>
+
+  <script>
+    // ====== Range sliders ======
+    const bind = (id, target, suffix='') => {
+      const el = document.getElementById(id);
+      const out = document.getElementById(target);
+      el.addEventListener('input', () => out.textContent = el.value + (suffix ? '' : ''));
+    };
+    bind('moisture', 'moistureVal');
+    bind('light',    'lightVal');
+    bind('temp',     'tempVal');
+
+    // ====== Task list / progress ======
+    const tasks = document.querySelectorAll('#taskList .task-row');
+    const progressBar = document.getElementById('progressBar');
+    const progressPct = document.getElementById('progressPct');
+
+    function recomputeProgress() {
+      const total = tasks.length;
+      const done = [...tasks].filter(t => t.classList.contains('completed')).length;
+      const pct = Math.round((done / total) * 100);
+      progressBar.style.width = pct + '%';
+      progressPct.textContent = pct;
+    }
+
+    tasks.forEach(row => {
+      const cb = row.querySelector('.task-check');
+      cb.addEventListener('change', () => {
+        row.classList.toggle('completed', cb.checked);
+        recomputeProgress();
+      });
+    });
+
+    // ====== Nav tabs ======
+    document.querySelectorAll('.nav-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.nav-tab').forEach(b => {
+          b.classList.remove('active');
+          b.classList.add('bg-white', 'border-slate-200', 'text-slate-600');
+        });
+        btn.classList.add('active');
+        btn.classList.remove('bg-white', 'text-slate-600');
+      });
+    });
+
+    // ====== Generate plan ======
+    const planBox = document.getElementById('planSummary');
+    document.getElementById('generateBtn').addEventListener('click', () => {
+      const name  = document.getElementById('designerName').value.trim() || '智慧种植小组';
+      const plant = document.getElementById('plantSelect').value;
+      const env   = document.getElementById('envSelect').value;
+      const m     = document.getElementById('moisture').value;
+      const l     = document.getElementById('light').value;
+      const t     = document.getElementById('temp').value;
+
+      planBox.classList.remove('hidden');
+      planBox.innerHTML = `
+        <div class="font-semibold text-brand-800 mb-1">🌱 ${name} 的种植园设计方案</div>
+        <ul class="list-disc ml-5 space-y-0.5">
+          <li>种植对象：${plant}</li>
+          <li>搭建环境：${env}</li>
+          <li>土壤湿度阈值：${m}%（低于该值触发"喷淋头"补水）</li>
+          <li>光照强度阈值：${l} lx（低于该值触发"补光灯"补光）</li>
+          <li>环境温度阈值：${t}℃（高于该值触发"风扇"通风降温）</li>
+        </ul>
+        <div class="mt-2 text-xs text-brand-700">工作过程：传感器输入 → 控制器对比阈值计算 → 设备输出动作 → 持续反馈调整。</div>
+      `;
+      planBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+
+    // ====== Like buttons ======
+    [['likeCount'], ['loveCount'], ['starCount']].forEach(([id]) => {
+      const span = document.getElementById(id);
+      span.parentElement.parentElement.addEventListener('click', () => {
+        span.textContent = (parseInt(span.textContent, 10) + 1);
+      });
+    });
+  </script>
+</body>
+</html>
